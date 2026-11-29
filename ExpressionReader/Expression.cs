@@ -216,7 +216,6 @@ namespace KenshiPatcher.ExpressionReader
 
                     if ((lIsInt || lIsFloat) && (rIsInt || rIsFloat))
                         return Math.Abs(ValueCaster.ToDouble(l) - ValueCaster.ToDouble(r)) < eq_tolerance;
-                        //return Math.Abs(ValueCaster.ToDouble(l) - ValueCaster.ToDouble(r)) < double.Epsilon;
 
                     return l.Equals(r);
                 }
@@ -478,12 +477,11 @@ namespace KenshiPatcher.ExpressionReader
                         List<ModRecord> resultRecords=new();
 
 
-                        ProgressController.For(0, sourcesB.Count, j =>//for(int j = 0;j<sourcesB.Count(); j++)
+                        ProgressController.For(0, sourcesB.Count, j =>
                         {
                             bool found=false;
                             var lambdaExpr = args[2] as LambdaExpression;
                             ProgressController.For(0, sourcesA.Count, i =>
-                            //for(int i = 0; i < sourcesA.Count()&&!found; i++)
                             {
                                 if (found)
                                     return;
@@ -507,7 +505,7 @@ namespace KenshiPatcher.ExpressionReader
 
                         (List<string> modnames,List<ModRecord> sources) =ExpressionUtils.ExpectGroupRecord(args[0]);
                         string field=ExpressionUtils.ExpectString(args[1],r,locals);
-                        ProgressController.For(0, sources.Count, i =>//for(int i = 0;i < sources.Count(); i++)
+                        ProgressController.For(0, sources.Count, i =>
                         {
                             string value=sources[i].GetFieldAsString(field)!;
                             if (!categories.Keys.Contains(value))
@@ -685,18 +683,14 @@ namespace KenshiPatcher.ExpressionReader
                             ? ExpressionUtils.ExpectBool(args[6], r, locals)    
                             : true;
 
-
-                        ProgressController progress = ProgressController.Instance;
                         List<string> resultModNames = new();
                         List<ModRecord> resultRecords = new();
 
-                        progress.Initialize(sources.Count);
-                        int i= 0;
-                        foreach (var (modName, source) in modNames.Zip(sources))
+                        ProgressController.ForEach(modNames.Zip(sources), namesource =>
                         {
+                            var (modName, source) = namesource;
                             HashSet<string> visitedIds = new HashSet<string>(StringComparer.Ordinal);
                             Dictionary<string, ModRecord?> resolveCache = new Dictionary<string, ModRecord?>(StringComparer.Ordinal);
-                            //int visits = 0;
 
                             void Traverse(ModRecord rec, int visits)
                             {
@@ -751,11 +745,8 @@ namespace KenshiPatcher.ExpressionReader
                                         Traverse(child,1);
                                 }
                             }
-                            i++;
-                            progress.Report(i, $"ExtractChildrenUntil mod {i}");
-                        }
+                        });
 
-                        progress.Finish();
                         return (T)(object)(new RecordGroupExpression((resultModNames, resultRecords)));
                     }
                 },
@@ -1218,50 +1209,6 @@ namespace KenshiPatcher.ExpressionReader
                 return result;
             } 
         }
-
-        /*public override object EvaluateTyped(ModRecord? r, Dictionary<string, object?>? locals = null)
-        {
-            current = r;
-            var targetVal = target.Evaluate(r, locals)!;
-            var indexVal = index.Evaluate(r, locals)!;
-            if (targetVal is Dictionary<string, Expression<object>> dict)
-            {
-                string key = indexVal!.ToString()!;
-
-                if (dict.TryGetValue(key, out var exprvalue))
-                {
-                    return exprvalue.Evaluate(r, locals)!;
-                }
-
-                throw new Exception($"Key '{key}' not found");
-            }
-            if (targetVal is System.Collections.IList list)
-            {
-                int idx = Convert.ToInt32(indexVal);
-
-                if (idx < 0 || idx >= list.Count)
-                    throw new Exception($"Array index {idx} out of range");
-
-                return list[idx]!;
-            }
-
-            var targetStr = targetVal!.ToString();
-            var indexStr = indexVal!.ToString();
-
-            if (targetStr == null || indexStr == null)
-                throw new Exception("IndexExpression: null table name or key");
-
-            if (!Patcher.Instance.tables.TryGetValue(targetStr, out var table))
-                throw new Exception($"Table '{targetStr}' not found");
-
-            if (!table.TryGetValue(indexStr, out var value))
-                throw new Exception($"Key '{indexStr}' not found in table '{targetStr}'");
-
-            if (value is Expression<object> expr)
-                return expr.Evaluate(r)!;
-
-            return value;
-        }*/
         public override object EvaluateTyped( ModRecord? r, Dictionary<string, object?>? locals = null)
         {
             current = r;
@@ -1564,14 +1511,17 @@ namespace KenshiPatcher.ExpressionReader
             {
                 var currentMod = Patcher.Instance.currentRE!.modname;
                 var (leftNames, leftRecords) = tg;
-                ProgressController progress=ProgressController.Instance;
+
+
+                
+                //ProgressController progress=ProgressController.Instance;
 
                 if (duoFunc != null)
                 {
                     List<string> modnames = new();
                     List<ModRecord> sources = new();
                     bool obtained_group_record = true;
-                    progress.Initialize(leftRecords.Count);
+                    //progress.Initialize(leftRecords.Count);
                     try
                     {
                         (modnames, sources) = ExpressionUtils.ExpectGroupRecord(arguments[0]);
@@ -1591,17 +1541,16 @@ namespace KenshiPatcher.ExpressionReader
                         ProgressController.For(0, leftRecords.Count, i =>//for (int i = 0; i < leftRecords.Count; i++)
                         {
                             duoFunc(leftRecords[i], sources[i], arguments);
-                            progress.Report(i, $"running {procedureName} to record {i}");
+                            //progress.Report(i, $"running {procedureName} to record {i}");
                         });
                     }
                     else
                     {
-                        int i = 0;
-                        foreach (var record in leftRecords)
+                        ProgressController.ForEach(leftRecords, record =>
                         {
                             if (!obtained_group_record)
                             {
-                                var (modn, srcs) = ExpressionUtils.ExpectGroupRecord(arguments[0], record);//here
+                                var (modn, srcs) = ExpressionUtils.ExpectGroupRecord(arguments[0], record);
                                 modnames ??= new List<string>();
                                 modnames.AddRange(modn);
                                 sources = srcs;
@@ -1610,23 +1559,17 @@ namespace KenshiPatcher.ExpressionReader
                             {
                                 duoFunc(record, source, arguments);
                             }
-                            i++;
-                            progress.Report(i, $"running {procedureName} to record {i}");
-                        }
+                        }, $"running {procedureName}");
                     }
-                    progress.Finish($"{procedureName} done");
+
                     Patcher.Instance.currentRE!.addReferences(modnames.Where(m => !string.Equals(m, currentMod, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToList());
                 }
                 else
                 {
-                    progress.Initialize(leftRecords.Count);
-                    int i = 0;
-                    foreach (var record in leftRecords)
+                    ProgressController.ForEach(leftRecords, record=>
                     {
                         oneFunc!(record, arguments);
-                        i++;
-                        progress.Report(i, $"running {procedureName} to record {i}");
-                    }
+                    }, $"running {procedureName}");
                 }
                 Patcher.Instance.currentRE!.addDependencies(leftNames.Where(m => !string.Equals(m, currentMod, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToList());
                 return tg;
@@ -1796,16 +1739,13 @@ namespace KenshiPatcher.ExpressionReader
                         Dictionary<string, int[]>? extraData = rec.GetExtraData(category);
                         CoreUtils.Print($"record: {rec.ToString()}");
                         int c=extraData?.Count ?? 0;
-                        progress.Initialize(c);
                         CoreUtils.Print($"Extra Data Count: {c}");
                         CoreUtils.Print($"Extra Data Category: {category ?? "all"}");
                         foreach (var kv in extraData ?? new Dictionary<string, int[]>())
                         {
-                            progress.ReportStep($"record: {rec.ToString()} extra data: {kv.Key} => [{string.Join(",", kv.Value)}]");
                             ModRecord? sourceRecord = RER.searchModRecordByStringIdGlobally(kv.Key,true);
                             CoreUtils.Print($"---{sourceRecord?.ToString() ?? kv.Key +"not found"}: [{string.Join(",", kv.Value)}]");
                         }
-                        progress.Finish($"Finished inspecting record: {rec.ToString()}");
                     }
                 }
             },
@@ -1892,49 +1832,39 @@ namespace KenshiPatcher.ExpressionReader
                         arr =ExpressionUtils.ExpectArray(args[3]);
                     }
                     Dictionary<string, Dictionary<string, int[]>> extrasByField = new();
-                    ProgressController progress=ProgressController.Instance;
 
-                    progress.Initialize(sources.Count*2);
-                    int i=0;
-                    foreach (var record in sources)
+                    ProgressController.ForEach(sources, record =>
                     {
-                        progress.Report(i++, $"record {i}:{record.Name}");
-                        i++;
                         if (!record.HasField(field))
-                            continue;
+                            return;
 
                         string key = record.GetFieldAsString(field)?.ToString() ?? "";
                         if(key== "")
-                            continue;
+                            return;
                         if (!extrasByField.TryGetValue(key, out var extras))
                         {
                             extrasByField[key] = new Dictionary<string, int[]>();
                         }
                         Dictionary<string, int[]>? extra=record.GetExtraData(category);
                         if(extra==null)
-                            continue;
+                            return;
                         foreach (var kv in extra)
                         {
                             extrasByField[key][kv.Key] = kv.Value;
                         }
-                    }
-                    foreach (var record in sources)
+                    },"Gathering relevant records for propagation");
+                    ProgressController.ForEach(sources, record =>
                     {
-                        progress.Report(i++, $"record {i}:{record.Name}");
-                        i++;
                         if (!record.HasField(field))
-                            continue;   
-
+                            return;
                         string key = record.GetFieldAsObject(field)?.ToString() ?? "";
-
                         if (!extrasByField.TryGetValue(key, out var extras))
-                            continue;
+                            return;
                         foreach (var kv in extras)
                         {
                             Patcher.Instance.currentRE!.AddExtraDataString(record,kv.Key, category, arr==null?[0,0,0]:kv.Value);
                         }
-                    }
-                    progress.Finish("PropagateExtraDataByField Done!");
+                    },"Propagating Extra Data");
                     Patcher.Instance.currentRE!.addDependencies(modnames.Where(m => !string.Equals(m, Patcher.Instance.currentRE!.modname, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToList());
                 }
             },
@@ -1981,9 +1911,9 @@ namespace KenshiPatcher.ExpressionReader
 
                         var skeletons = skeletonToExtras.Keys.ToList();
 
-                        ProgressController.For(0, skeletons.Count, i =>//for (int i = 0; i < skeletons.Count; i++)
+                        ProgressController.For(0, skeletons.Count, i =>
                         {
-                            ProgressController.For(i+1, skeletons.Count, j =>//for (int j = i + 1; j < skeletons.Count; j++)
+                            ProgressController.For(i+1, skeletons.Count, j =>
                             {
                                 var extrasA = skeletonToExtras[skeletons[i]];
                                 var extrasB = skeletonToExtras[skeletons[j]];
@@ -2062,7 +1992,6 @@ namespace KenshiPatcher.ExpressionReader
             public override object EvaluateTyped(ModRecord? r, Dictionary<string, object?>? locals = null)
             {
                 if (!globalExecutors.TryGetValue(name, out var func)) throw new Exception($"Unknown global function '{name}'");
-                //func(args);
                 return true;
             }
 

@@ -20,10 +20,9 @@ namespace KenshiPatcher.Forms
 {
     public class MainForm : ProtoMainForm
     {
-        ReverseEngineerRepository RERepository = ReverseEngineerRepository.Instance;
-        private Patcher? KPatcher;
-        public MainForm()
+        public MainForm():base(new PatcherService())
         {
+
             Text = "Kenshi Patcher";
             Width = 800;
             Height = 500;
@@ -46,17 +45,6 @@ namespace KenshiPatcher.Forms
             KPatcherConfigForm.Initialize();
             //should always run
             AddShowAction(_ => RefreshSelectedModInfo());
-        }
-
-        protected override void LoadMods()
-        {
-            var repo = ModRepository.Instance;
-
-            repo.LoadBaseGameMods();
-            repo.LoadGameDirMods();
-            repo.LoadWorkshopMods();
-            repo.LoadSelectedMods();
-            repo.excludeUnselectedMods = true;
         }
         
         private string getPatchStatus(ModItem mod)
@@ -87,39 +75,10 @@ namespace KenshiPatcher.Forms
         {
             Patch(ModRepository.Instance.GetMergedMods().Values.ToList(), true);
         }
-        private async void Patch(List<ModItem> allmods,bool isUpdate)
+        private async void Patch(List<ModItem> allmods, bool isUpdate)
         {
-            var mods = allmods.Where(m => File.Exists(m.getPatchPath())).ToList();
-            if (mods.Count == 0)
-            {
-                UiService.ShowMessage("No mod available for patching selected", "Error", MessageBoxIcon.Error);
-                return;
-            }
-            var failedMods = new List<string>();
-            StringBuilder sb = new StringBuilder();
-            var sw = Stopwatch.StartNew();
-            foreach (var mod in mods)
-            {
-                bool success = await KPatcher!.RunPatchAsync(mod.GetPatchTargetPath()!, isUpdate);
+            await ((PatcherService)service).Patch(allmods, isUpdate);
 
-                if (!success)
-                    failedMods.Add(mod.Name);
-            }
-            if (failedMods.Count == 0)
-            {
-                sw.Stop();
-                sb.AppendJoin(", ", mods.ConvertAll(m => m.Name));
-                UiService.ShowMessage(
-                    $"{sb} patched in {sw.Elapsed:mm\\:ss\\.fff}");
-            }
-            else
-            {
-                sw.Stop();
-                UiService.ShowMessage(
-                    $"Finished with errors.\n Failed: {string.Join(", ", failedMods)} \n Read the .log file for details",
-                    "Patch Errors",
-                    MessageBoxIcon.Warning);
-            }
             var logForm = getLogForm();
             logForm.Reset();
 
@@ -128,55 +87,9 @@ namespace KenshiPatcher.Forms
         }
         private void ResetPatchClick(object? sender, EventArgs e)
         {
-            if (!UiService.ShowYesNoQuestion("Are you sure you want to Reset this patch?.", "are you sure?"))
-                return;
-            var mods = getSelectedMods()
-                .Where(m => File.Exists(m.getPatchPath()))
-                .ToList();
-
-            if (mods.Count == 0)
-            {
-                UiService.ShowMessage("No patched mod selected", "Error", MessageBoxIcon.Error);
-                return;
-            }
-
-            foreach (var mod in mods)
-            {
-                string? modPath = mod.getModFilePath();
-                if (modPath == null)
-                    continue;
-
-                string dir = Path.GetDirectoryName(modPath)!;
-                string modName = Path.GetFileNameWithoutExtension(modPath);
-
-                string unpatchedPath = Path.Combine(dir, modName + ".unpatched");
-                string logPath = Path.Combine(dir, modName + "_patch.log");
-                string metapath = Path.Combine(dir, modName + ".meta");
-                if (!File.Exists(unpatchedPath))
-                {
-                    //UiService.ShowMessage( $"No backup found for {modName}.mod","Error", MessageBoxIcon.Error);
-                    continue;
-                }
-
-                File.Copy(unpatchedPath, modPath, overwrite: true);
-
-                File.Delete(unpatchedPath);
-                CoreUtils.EndLog();
-                if (File.Exists(logPath))
-                    File.Delete(logPath);
-                if (File.Exists(metapath))
-                    File.Delete(metapath);
-            }
-
+            ((PatcherService)service).ResetPatch(getSelectedMods());
             RefreshColumn(2);
             RefreshSelectedModInfo();
-        }
-
-        protected override async Task AfterModsLoadedAsync()
-        {
-            await Task.Run(() => MetaInfo.LoadFromMods(mergedMods));
-            await Task.Run(() => RERepository.LoadFromMods( mergedMods));
-            KPatcher = Patcher.Instance;
         }
         private void ShowModInfo(ModItem mod)
         {
@@ -184,7 +97,6 @@ namespace KenshiPatcher.Forms
             string modPath = mod.getModFilePath()!;
             var logform = getLogForm();
             if ((logform == null)|| (modPath == null)) return;
-            //if (modPath == null) return;
             try
             {
                 re.LoadModFile(modPath);
@@ -194,7 +106,6 @@ namespace KenshiPatcher.Forms
                 CoreUtils.Print($"Error loading mod file for {mod.Name}: {ex.Message}");
                 logform.LogString($"Error loading mod file for {mod.Name}: {ex.Message}");
                 return;
-                //re.LoadModFile(path);
             }
             string headerText = CoreUtils.GetFormatter().GetHeaderAsString(re.modData);
             // Always run UI updates on the UI thread

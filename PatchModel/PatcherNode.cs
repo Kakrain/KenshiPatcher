@@ -201,7 +201,7 @@ namespace KenshiPatcher.PatchModel
 
             // Make sure the source definition exists
             Expression<object>? expr = Patcher.Instance.GetDefinitionIfExist(oldDefinitionSource);
-            if (expr==null)
+            if (expr == null)
                 throw new InvalidOperationException($"Unknown source definition '{oldDefinitionSource}'.");
 
             // Get the actual (names, records)
@@ -218,19 +218,15 @@ namespace KenshiPatcher.PatchModel
             var extractedRecords = new List<ModRecord>();
             var indexesToRemove = new List<int>();
 
-            var progress = ProgressController.Instance;
-            progress.Initialize(modRecords.Count);
-            for (int i = 0; i < modRecords.Count; i++)
+            ProgressController.For(0, modRecords.Count, i =>
             {
-                progress.Report(i, $"Extracting {i}/{modRecords.Count}");
                 if (predicate(modRecords[i]))
                 {
                     extractedRecords.Add(modRecords[i]);
                     extractedNames.Add(modNames[i]);
                     indexesToRemove.Add(i);
                 }
-            }
-            progress.Finish();
+            },"Extracting records");
 
             // Remove from source (reverse order)
             for (int i = indexesToRemove.Count - 1; i >= 0; i--)

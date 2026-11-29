@@ -377,11 +377,8 @@ namespace KenshiPatcher.PatchModel
             }
         }
 
-        private (List<string>, List<ModRecord>) FilterRecordsByPredicate(
-            List<string> modNames,
-            List<ModRecord> records,
-            Func<ModRecord, bool> predicate,
-            string mode)
+        private (List<string>, List<ModRecord>) FilterRecordsByPredicate(List<string> modNames,List<ModRecord> records,
+            Func<ModRecord, bool> predicate, string mode)
         {
             var finalNames = new List<string>();
             var finalRecords = new List<ModRecord>();
@@ -392,22 +389,23 @@ namespace KenshiPatcher.PatchModel
                         int.TryParse(mode, out var n) ? n :
                         int.MaxValue;
 
-            var progress = ProgressController.Instance;
-            progress.Initialize(records.Count);
+             //var progress = ProgressController.Instance;
+             //progress.Initialize(records.Count);
 
-            for (int i = 0; i < records.Count; i++)
+            foreach (int i in ProgressController.Range(0, records.Count, "Filtering records"))
+            //for (int i = 0; i < records.Count; i++)
             {
-                if (predicate(records[i]))
-                {
-                    finalRecords.Add(records[i]);
-                    finalNames.Add(modNames[i]);
+                 if (predicate(records[i]))
+                 {
+                     finalRecords.Add(records[i]);
+                     finalNames.Add(modNames[i]);
 
-                    if (finalRecords.Count >= limit)
-                        break;
-                }
-                progress.Report(i, $"Filtering records {i+1}/{records.Count}");
-            }
-            progress.Finish();
+                     if (finalRecords.Count >= limit)
+                         break;
+                 }
+                 //progress.Report(i, $"Filtering records {i+1}/{records.Count}");
+             }
+            // progress.Finish();
             return (finalNames, finalRecords);
         }
         private (List<string> modNames, List<ModRecord> records) MergeRecords(IEnumerable<(ModRecord record, string sourceModName)> records, bool MakeWhole=false)
@@ -416,12 +414,9 @@ namespace KenshiPatcher.PatchModel
             var resultRecords = new List<ModRecord>();
             ModTemplate mtemplate = CoreUtils.GetTemplate();    
             var grouped = records.GroupBy(x => x.record.StringId).ToList();
-
-            ProgressController progress = ProgressController.Instance;
-            progress.Initialize(grouped.Count);
-            int i = 0;
-            foreach (var group in grouped)
+            ProgressController.For(0, grouped.Count, i =>
             {
+                var group = grouped[i];
                 var recList = group.ToList();
                 int creatorIndex = -1;
 
@@ -467,20 +462,80 @@ namespace KenshiPatcher.PatchModel
                             }
                         }
                     }
-                    merged = merged==null?null:mtemplate.GetWhole(merged, currentRE!.modData.Header!.FileType);
+                    merged = merged == null ? null : mtemplate.GetWhole(merged, currentRE!.modData.Header!.FileType);
                 }
                 if (merged != null)
                 {
                     resultRecords.Add(merged);
                     resultModNames.Add(creatorMod);
                 }
+            },"Merging records");
 
-                i++;
-                progress.Report(i, $"Merging records {i}/{grouped.Count}");
-            }
+                /*
+                ProgressController progress = ProgressController.Instance;
+                progress.Initialize(grouped.Count);
+                int i = 0;
+                foreach (var group in grouped)
+                {
+                    var recList = group.ToList();
+                    int creatorIndex = -1;
 
-            progress.Finish();
-            return (resultModNames, resultRecords);
+                    for (int j = recList.Count - 1; j >= 0; j--)
+                    {
+                        if (recList[j].record.isNew())
+                        {
+                            creatorIndex = j;
+                            break;
+                        }
+                    }
+                    ModRecord? merged = null;
+                    string creatorMod = firstMod;
+
+                    if (creatorIndex >= 0)
+                    {
+                        var creatorPair = recList[creatorIndex];
+
+                        merged = creatorPair.record.deepClone();
+                        creatorMod = creatorPair.sourceModName;
+
+                        // Apply only changes that happen after the creator.
+                        for (int j = creatorIndex + 1; j < recList.Count; j++)
+                        {
+                            merged.applyChangesFrom(recList[j].record);
+                        }
+
+                    }
+                    else
+                    {
+                        //CoreUtils.Print($"not found new record of:{recList[0].record.StringId}");
+                        if (MakeWhole)
+                        {
+                            for (int j = 0; j < recList.Count; j++)
+                            {
+                                if (merged == null)
+                                {
+                                    merged = recList[j].record.deepClone();
+                                }
+                                else
+                                {
+                                    merged.applyChangesFrom(recList[j].record);
+                                }
+                            }
+                        }
+                        merged = merged==null?null:mtemplate.GetWhole(merged, currentRE!.modData.Header!.FileType);
+                    }
+                    if (merged != null)
+                    {
+                        resultRecords.Add(merged);
+                        resultModNames.Add(creatorMod);
+                    }
+
+                    i++;
+                    progress.Report(i, $"Merging records {i}/{grouped.Count}");
+                }
+
+                progress.Finish();*/
+                return (resultModNames, resultRecords);
         }
         private static readonly Dictionary<(string, bool), ModRecord?> _resolveGlobalCache = new();
         public static ModRecord? Resolve(string id, bool getEarly = false)
