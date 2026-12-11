@@ -59,21 +59,13 @@ namespace KenshiPatcher.Meta
         public static void LoadFromMods(Dictionary<string, ModItem> mods)
         {
             allinfos.Clear();
-            //ProgressController progress = ProgressController.Instance;
-            //progress.Initialize(mods.Count);
-            //int i = 0;
             foreach (var kv in mods)
             {
                 string? path = kv.Value.getModFilePath();
                 if (string.IsNullOrEmpty(path))
                     continue;
                 LoadMetaInfo(path);
-
-                //i++;
-               // progress.Report(i, $"MetaInfo loaded from mod {i}");
             }
-           // progress.Finish();
-            //busy = false;
         }
     }
 }

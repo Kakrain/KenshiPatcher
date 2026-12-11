@@ -49,6 +49,26 @@ namespace KenshiPatcher
                 .Where(modFile => File.Exists(Path.ChangeExtension(modFile, ".patch")))
                 .ToList();
         }
+        public static string[][] GetPatchInfo()
+        {
+            ModManager.Instance.EnsurePaths();
+            ModRepository.Instance.LoadSelectedMods();
+            var active = ModRepository.Instance.SelectedMods;
+            var gameDir = ModManager.gamedirModsPath ?? "";
+
+            var rows = GetPatchMods().Select(path => new[]
+            {
+                Path.GetFileName(path),
+                File.Exists(Path.ChangeExtension(path, ".unpatched")) ? "patched" : "not patched",
+                active.Contains(Path.GetFileName(path)) ? "active" : "inactive",
+                path.StartsWith(gameDir, StringComparison.OrdinalIgnoreCase) ? "gamedir" : "workshop",
+                path
+            });
+
+            return rows.Prepend(new[] { "Name", "State", "Active", "Source", "Path" }).ToArray();
+        }
+
+
         public async Task<int> Patch(List<ModItem> allmods, bool isUpdate)
         {
             var mods = allmods.Where(m => File.Exists(m.getPatchPath())).ToList();

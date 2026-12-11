@@ -42,28 +42,13 @@ static class Program
         Console.SetOut(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
         Console.SetError(new StreamWriter(Console.OpenStandardError()) { AutoFlush = true });
 
-        UiService.Headless = true;
+        //UiService.Headless = true;
         ProgressController.Instance.Build();
         int code = 1;
 
         try
         {
-            var commands = new CommandManager<PatcherService>(() => new PatcherService());
-            commands.Register("--updateall", "updates all active patches", (service, _) => service.Patch(ModRepository.Instance.GetMergedMods().Values.ToList(), isUpdate: true));
-            commands.Register("--update", "<mod1.mod,mod2.mod> updates the selected patches", (service, args) => service.Patch(service.GetSelectedMods(string.Join(" ", args)), isUpdate: true));
-            commands.Register("--reset", "<mod1.mod,mod2.mod> resets the selected patches", (service, args) =>
-            {
-                service.ResetPatch(service.GetSelectedMods(string.Join(" ", args)));
-                return Task.FromResult(0);
-            });
-            commands.Register("--freshpatch", "<mod1.mod,mod2.mod> fresh patches the selected patches", (service, args) => service.Patch(service.GetSelectedMods(string.Join("", args)), isUpdate: false));
-            commands.Register("--listpatches", "lists installed mods that are patches", args =>
-                { Console.WriteLine("The following mods are patches:");
-                    var patches = PatcherService.GetPatchMods();
-                    foreach (var p in patches)
-                        Console.WriteLine(p);
-                    return Task.FromResult(0);});
-            code = await commands.RunCommand(args);
+            code = await PatcherCommands.Create().RunCommands(args);
         }
         catch (Exception ex)
         {
@@ -84,11 +69,12 @@ static class Program
     static int Main(string[] args)
     {
         Logger.Mute("MeshChunk.cs");
+
         AppDomain.CurrentDomain.UnhandledException += (s, e) =>File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "crash.log"), e.ExceptionObject.ToString());
-
-        if (args.Length > 0)
+        CoreUtils.SetToggle("update_delta", false);
+        CoreUtils.SetToggle("headless", args.Length > 0);
+        if (CoreUtils.GetToggle("headless"))
             return RunCli(args).GetAwaiter().GetResult(); 
-
         ApplicationConfiguration.Initialize();
         Application.Run(new MainForm());
         return 0;

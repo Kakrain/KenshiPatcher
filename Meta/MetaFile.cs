@@ -11,8 +11,9 @@ namespace KenshiPatcher.Meta
     public class MetaFile
     {
 
-        public const int currentVersion = 1;
+        public const int currentVersion = 2;
         public List<MetaInfo> metas{ get; }
+        public Dictionary<string, string> config { get; } = new();
         public MetaFile()
         {
             metas = new();
@@ -56,6 +57,14 @@ namespace KenshiPatcher.Meta
                 {
                     result.AddMetaInfo(newInfo);
                 }
+            }
+            foreach (string configKey in oldMFile.config.Keys)
+            {
+                result.config[configKey] = oldMFile.config[configKey];
+            }
+            foreach (string configKey in newMFile.config.Keys)
+            {
+                result.config[configKey] = newMFile.config[configKey];
             }
             return result;
 

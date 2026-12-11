@@ -22,10 +22,17 @@ namespace KenshiPatcher.Meta
                 PrimitiveWriter _writer = new PrimitiveWriter(buffer);
 
                 _writer.WriteInt(MetaFile.currentVersion);
+
                 _writer.WriteInt(file.metas.Count);
                 foreach(MetaInfo info in file.metas)
                 {
                     WriteMetaInfo(ref _writer,info);
+                }
+
+                _writer.WriteInt(file.config.Count);
+                foreach (var (k, v) in file.config) {
+                    _writer.WriteString(k); 
+                    _writer.WriteString(v);
                 }
 
 

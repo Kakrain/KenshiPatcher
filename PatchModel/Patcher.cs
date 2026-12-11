@@ -26,16 +26,32 @@ namespace KenshiPatcher.PatchModel
                 return _instance;
             }
         }
-        public Dictionary<string, Expression<object>> definitions=new();
+        public Dictionary<string, Expression<object>> definitions = new();
         public Dictionary<string, Dictionary<string, Expression<object>>> tables = new();
         private Queue<string> linesToProcess;
         private List<PatcherNode> nodes;
         public ReverseEngineer? currentRE;
-        private MetaReader metareader = new MetaReader();
+        public MetaReader metareader = new MetaReader();
+        private MetaFile currentMeta = new();
         private ReverseEngineer? existingPatch = null;
         private string modname = "";
+        private bool isUpdate = false;
+        public bool stopRequested = false;
+        public bool IsUpdate => isUpdate;
         private List<string>? modsToPatch = null;//means patch all mods.
         public bool RestrictToPatchMods = false;
+        //comes from the original meta file, not the current one.
+        public string? getMetaConfigValue(string key)
+        {
+            return metareader.mfile != null && metareader.mfile.config.TryGetValue(key, out var v) ? v : null;//currentMeta.config.TryGetValue(key, out var value) ? value : null;
+
+        }
+
+        //sets to the current meta file, not the original one.
+        public void setMetaConfigValue(string key, string value)
+        {
+            currentMeta.config[key] = value;
+        }
         public string NextLine()
         {
             if (linesToProcess.Count == 0)
@@ -55,20 +71,25 @@ namespace KenshiPatcher.PatchModel
             _instance = this;
             linesToProcess = new();
             _resolveGlobalCache.Clear();
+            stopRequested = false;
         }
         public void Reset()
-        {
+        {   
+            metareader = new MetaReader();
+            currentMeta = new MetaFile();
             modsToPatch = null;
             linesToProcess = new();
             nodes.Clear();
             definitions.Clear();
             tables.Clear();
             currentRE = null;
+            stopRequested = false;
             //_resolveGlobalCache.Clear(); // Do not clear the global cache on reset; it should persist across patch runs.
         }
-        public async Task<bool> RunPatchAsync(string path, bool isUpdate)
+        public async Task<bool> RunPatchAsync(string path, bool update)
         {
-            return await Task.Run(() =>isUpdate&&CanUpdate(path)? RunUpdate(path): RunFresh(path));
+            this.isUpdate = update && CanUpdate(path);
+            return await Task.Run(() => this.isUpdate ? RunUpdate(path): RunFresh(path));
         }
 
         private bool CanUpdate(string path)
@@ -80,7 +101,17 @@ namespace KenshiPatcher.PatchModel
 
             string metaPath =Path.Combine(dir, modName + ".meta");
 
-            return File.Exists(unpatchedPath)&& File.Exists(metaPath);
+            //return File.Exists(unpatchedPath)&& File.Exists(metaPath);
+            if (!File.Exists(unpatchedPath) || !File.Exists(metaPath))
+                return false;
+
+            var reader = new MetaReader();
+            if (!reader.Read(metaPath) || reader.mfile == null)
+            {
+                CoreUtils.Print($"{modName}: .meta is unreadable or outdated, doing a fresh patch instead.");
+                return false;
+            }
+            return true;
         }
 
         private bool RunFresh(string path)
@@ -90,7 +121,7 @@ namespace KenshiPatcher.PatchModel
                 PreparePatch(path);
 
                 ReverseEngineerRepository.Instance.ReloadMod(path, true);
-                ProcessPatchLines();
+                //ProcessPatchLines();
                 ExecuteNodes();
 
                 SaveFreshResult(path);
@@ -115,16 +146,16 @@ namespace KenshiPatcher.PatchModel
                 initial.MergeReverseEngineer(ReverseEngineerRepository.Instance.LoadMod(path)!);
 
                 ReverseEngineerRepository.Instance.SetMod(initial, Path.GetFileName(path));
-                MetaFile currentMFile = MetaFile.getMetaFileUntil(modname);
+                //MetaFile currentMFile = MetaFile.getMetaFileUntil(modname);
                 string metapath = Path.ChangeExtension(path, ".meta");//GetMetaPath(path);
 
-                PrepareUpdate(metapath, currentMFile);
+                PrepareUpdate(metapath, currentMeta);
                 if (modsToPatch!.Count == 1)
                 {
                     CoreUtils.Print("METAFILE UP TO DATE skipping");
                     return true;
                 }
-                ProcessPatchLines();
+                //ProcessPatchLines();
                 ExecuteNodes();
 
                 var duplicates = currentRE!.modData.GetRecords().GroupBy(r => r.StringId).Where(g => g.Count() > 1).ToList();
@@ -136,12 +167,7 @@ namespace KenshiPatcher.PatchModel
                     foreach (var record in group)
                         CoreUtils.Print($"  Type={record.RecordType}, Id={record.Id}, Name={record.Name}");
                 }
-
-
-
-
-                SaveUpdateResult(path, metapath, currentMFile);
-
+                SaveUpdateResult(path, metapath, currentMeta);
                 return true;
             }
             catch (Exception ex)
@@ -152,14 +178,15 @@ namespace KenshiPatcher.PatchModel
         }
         private void SaveFreshResult(string path)
         {
-            new MetaWriter().WriteMetaFile(Path.ChangeExtension(path, ".meta"), MetaFile.getMetaFileUntil(modname));
+            //new MetaWriter().WriteMetaFile(Path.ChangeExtension(path, ".meta"), MetaFile.getMetaFileUntil(modname));
 
             savePatchedMod(path);
             ReverseEngineerRepository.Instance.ReloadMod(path);
+            new MetaWriter().WriteMetaFile(Path.ChangeExtension(path, ".meta"), currentMeta);
         }
         private void SaveUpdateResult(string path,string metapath,MetaFile currentMFile)
         {
-            if (CoreUtils.toggles["update_delta"])
+            if (CoreUtils.GetToggle("update_delta"))
             {
                 string deltaPath = Path.Combine(Path.GetDirectoryName(path)!,Path.GetFileNameWithoutExtension(path) + "_delta.mod");
                 savePatchedMod(deltaPath);
@@ -181,7 +208,7 @@ namespace KenshiPatcher.PatchModel
         private bool PrepareUpdate(string metapath, MetaFile currentMFile)
         {
             if (!metareader.Read(metapath) || metareader.mfile == null)
-                return true;
+                throw new InvalidOperationException($"Failed to read meta file: {metapath}");
 
             modsToPatch = MetaFile.GetModsToBePatched(metareader.mfile,currentMFile);
             existingPatch = ReverseEngineerRepository.Instance.LoadMod(Path.ChangeExtension(metapath, ".mod"));
@@ -203,6 +230,11 @@ namespace KenshiPatcher.PatchModel
 
             linesToProcess = new Queue<string>( File.ReadAllLines(patchPath));
 
+
+            string metaPath = Path.ChangeExtension(path, ".meta");
+            if (File.Exists(metaPath) && !metareader.Read(metaPath))
+                metareader.mfile = null;
+            currentMeta = MetaFile.getMetaFileUntil(modname);
             CoreUtils.StartLog(modName, dir);
         }
         private void ExecuteNodes()
@@ -210,7 +242,11 @@ namespace KenshiPatcher.PatchModel
             ProcessPatchLines();
 
             foreach (PatcherNode node in nodes)
+            {
+                if(stopRequested)
+                    break;
                 node.Execute();
+            }
         }
         private void ProcessPatchLines()
         {
@@ -315,7 +351,6 @@ namespace KenshiPatcher.PatchModel
         }
         private (string mode, string recordType, string condition, bool makeWhole) ParseRecordDefinition(string def)
         {
-            //var match = Regex.Match(def, @"^([AE]|\d+):([A-Z_]+)\|(.+)$");
             var match = Regex.Match(def, @"^([AE]|\d+):([A-Z_]+)(\+)?\|(.+)$");
             if (!match.Success)
                 throw new FormatException($"Invalid record definition: ({def})");
@@ -368,10 +403,6 @@ namespace KenshiPatcher.PatchModel
             {
                 string modName = re.modname;
                 foreach (var record in re.modData.GetRecordsByType(recordType)) { 
-                    //if (!ForceAllMods && existingPatch != null && existingPatch.modData.ContainsRecord(record.StringId))
-                    //{
-                    //    continue;
-                    //}
                     yield return (record, modName);
                 }
             }
@@ -389,11 +420,7 @@ namespace KenshiPatcher.PatchModel
                         int.TryParse(mode, out var n) ? n :
                         int.MaxValue;
 
-             //var progress = ProgressController.Instance;
-             //progress.Initialize(records.Count);
-
             foreach (int i in ProgressController.Range(0, records.Count, "Filtering records"))
-            //for (int i = 0; i < records.Count; i++)
             {
                  if (predicate(records[i]))
                  {
@@ -403,9 +430,7 @@ namespace KenshiPatcher.PatchModel
                      if (finalRecords.Count >= limit)
                          break;
                  }
-                 //progress.Report(i, $"Filtering records {i+1}/{records.Count}");
              }
-            // progress.Finish();
             return (finalNames, finalRecords);
         }
         private (List<string> modNames, List<ModRecord> records) MergeRecords(IEnumerable<(ModRecord record, string sourceModName)> records, bool MakeWhole=false)
@@ -447,7 +472,6 @@ namespace KenshiPatcher.PatchModel
                 }
                 else
                 {
-                    //CoreUtils.Print($"not found new record of:{recList[0].record.StringId}");
                     if (MakeWhole)
                     {
                         for (int j = 0; j < recList.Count; j++)
@@ -470,71 +494,6 @@ namespace KenshiPatcher.PatchModel
                     resultModNames.Add(creatorMod);
                 }
             },"Merging records");
-
-                /*
-                ProgressController progress = ProgressController.Instance;
-                progress.Initialize(grouped.Count);
-                int i = 0;
-                foreach (var group in grouped)
-                {
-                    var recList = group.ToList();
-                    int creatorIndex = -1;
-
-                    for (int j = recList.Count - 1; j >= 0; j--)
-                    {
-                        if (recList[j].record.isNew())
-                        {
-                            creatorIndex = j;
-                            break;
-                        }
-                    }
-                    ModRecord? merged = null;
-                    string creatorMod = firstMod;
-
-                    if (creatorIndex >= 0)
-                    {
-                        var creatorPair = recList[creatorIndex];
-
-                        merged = creatorPair.record.deepClone();
-                        creatorMod = creatorPair.sourceModName;
-
-                        // Apply only changes that happen after the creator.
-                        for (int j = creatorIndex + 1; j < recList.Count; j++)
-                        {
-                            merged.applyChangesFrom(recList[j].record);
-                        }
-
-                    }
-                    else
-                    {
-                        //CoreUtils.Print($"not found new record of:{recList[0].record.StringId}");
-                        if (MakeWhole)
-                        {
-                            for (int j = 0; j < recList.Count; j++)
-                            {
-                                if (merged == null)
-                                {
-                                    merged = recList[j].record.deepClone();
-                                }
-                                else
-                                {
-                                    merged.applyChangesFrom(recList[j].record);
-                                }
-                            }
-                        }
-                        merged = merged==null?null:mtemplate.GetWhole(merged, currentRE!.modData.Header!.FileType);
-                    }
-                    if (merged != null)
-                    {
-                        resultRecords.Add(merged);
-                        resultModNames.Add(creatorMod);
-                    }
-
-                    i++;
-                    progress.Report(i, $"Merging records {i}/{grouped.Count}");
-                }
-
-                progress.Finish();*/
                 return (resultModNames, resultRecords);
         }
         private static readonly Dictionary<(string, bool), ModRecord?> _resolveGlobalCache = new();

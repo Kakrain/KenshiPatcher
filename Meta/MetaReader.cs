@@ -49,6 +49,9 @@ namespace KenshiPatcher.Meta
                         return false;
                     }
                 }
+                int n = reader.ReadInt();
+                for (int i = 0; i < n; i++)
+                    mfile.config[reader.ReadString()] = reader.ReadString();
                 return true;
             }
 

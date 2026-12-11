@@ -1,4 +1,5 @@
 ﻿using KenshiCore.ReverseEngineering;
+using KenshiCore.UI;
 using KenshiCore.Utilities;
 using KenshiPatcher.ExpressionReader;
 using KenshiPatcher.PatchModel;
@@ -20,7 +21,22 @@ namespace KenshiPatcher.Forms
         protected object[]? options = null;
         protected Control? control = null;
         protected abstract void CreateControl();
-        public abstract void Read();
+        //public abstract void Read();
+
+
+        public void Read()
+        {
+            ReadSpecific();
+            string? varname = Patcher.Instance.definitions.Where(d => d.Value == variable).Select(d => d.Key).FirstOrDefault();
+            if (varname != null)// && Patcher.Instance.metareader.mfile != null)
+            {
+                //Patcher.Instance.metareader.mfile.config[varname] = variable.Evaluate(null)!.ToString()!;
+                string value = variable.Evaluate(null)!.ToString()!;
+                Patcher.Instance.setMetaConfigValue(varname, value);
+                CoreUtils.Print($"Saving variable {varname} with value {value} to meta config");
+            }
+        }
+        public abstract void ReadSpecific();
         public OptionDefinition(Literal<object> v, string q, object[]? o)
         {
             variable = v;
@@ -63,7 +79,7 @@ namespace KenshiPatcher.Forms
         {
             control = new TextBox { Text = variable.Evaluate(null)?.ToString() ?? "" };
         }
-        public override void Read()
+        public override void ReadSpecific()
         {
             variable.setValue(((TextBox)control!).Text);
         }
@@ -80,7 +96,7 @@ namespace KenshiPatcher.Forms
                 Maximum = int.MaxValue
             };
         }
-        public override void Read()
+        public override void ReadSpecific()
         {
             variable.setValue((Int64)((NumericUpDown)control!).Value);
         }
@@ -111,7 +127,7 @@ namespace KenshiPatcher.Forms
 
         }
 
-        public override void Read()
+        public override void ReadSpecific()
         {
             variable.setValue((Double)((NumericUpDown)control!).Value);
         }
@@ -126,7 +142,7 @@ namespace KenshiPatcher.Forms
                 Checked = Convert.ToBoolean(variable.Evaluate(null) ?? false)
             };
         }
-        public override void Read()
+        public override void ReadSpecific()
         {
             variable.setValue(((CheckBox)control!).Checked);
         }
@@ -137,21 +153,12 @@ namespace KenshiPatcher.Forms
         private Dictionary<string, Control> controls = new();
         private static KPatcherConfigForm? _instance;
         private readonly List<OptionDefinition> _options = new();
-        /*public static KPatcherConfigForm Instance
-        {
-            get
-            {
-                if (_instance == null) _instance = new KPatcherConfigForm();
-                return _instance;
-            }
-        }*/
         public static KPatcherConfigForm Instance
         {
             get
             {
                 if (_instance == null)
-                    throw new InvalidOperationException(
-                        "KPatcherConfigForm has not been initialized on the UI thread.");
+                    throw new InvalidOperationException("KPatcherConfigForm has not been initialized on the UI thread.");
                 return _instance;
             }
         }

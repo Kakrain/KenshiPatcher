@@ -7,6 +7,7 @@ using KenshiPatcher.PatchModel;
 using System;
 using System.Data;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using static ScintillaNET.Style;
@@ -82,8 +83,13 @@ namespace KenshiPatcher.ExpressionReader
             }
             catch (Exception ex)
             {
-                throw new FormatException($"Expression is expected to be an int: {expression} (value='{o}', type='{o?.GetType().Name ?? "null"}')", ex);
+                throw new FormatException($"Expression is expected to be an boolean: {expression} (value='{o}', type='{o?.GetType().Name ?? "null"}')", ex);
             }
+        }
+        public static object ConvertToTypeOf(string text, object? current)
+        {
+            var type = current?.GetType() ?? typeof(string);
+            return Convert.ChangeType(text, type, CultureInfo.InvariantCulture);
         }
         public static LambdaExpression ExpectLambdaExpression(Expression<object> expression)
         {
@@ -1661,13 +1667,13 @@ namespace KenshiPatcher.ExpressionReader
                 }
                 throw new SyntaxErrorException($"Missing @End for @ForEach starting with: {node.Line}");
             },
-            ["Stop"] = node =>
+            /*["Stop"] = node =>
             {
                 while (Patcher.Instance.HasMoreLines())
                 {
                     Patcher.Instance.NextLine();
                 }
-            },
+            },*/
             ["If"] = node =>
             {
                 while (Patcher.Instance.HasMoreLines())
@@ -1760,23 +1766,80 @@ namespace KenshiPatcher.ExpressionReader
 
                 }
             },
-            { "Stop",node =>{}
+            { "Stop",node =>{
+                List<Expression<object>> args = node.global!.GetArgs();
+
+                if(args.Count>0)
+                {
+                    string message=ExpressionUtils.ExpectString(args[0]);
+                    UiService.ShowMessage(message);
+                }
+                Patcher.Instance.stopRequested = true;
+            }
             },
             { "AskConfig",node =>
                 {
                     List<Expression<object>> args = node.global!.GetArgs();
                     Literal<object> literal=ExpressionUtils.ExpectLiteral(args[0]);
                     string question =ExpressionUtils.ExpectString(args[1]);
-
+                    if (CoreUtils.GetToggle("headless"))
+                    {
+                        string? varname = Patcher.Instance.definitions.Where(d => d.Value == args[0]).Select(d => d.Key).FirstOrDefault();
+                        string? savedValue = Patcher.Instance.getMetaConfigValue(varname ?? "");
+                        if(varname!=null)//Patcher.Instance.metareader.mfile!= null && Patcher.Instance.metareader.mfile.config.TryGetValue(args[0].ToString()!, out var value))
+                        {
+                            if(savedValue!=null){
+                                UiService.ShowMessage($"console mode:\n skipping question: {question}\n variable: {varname} is set to the value chosen previously in the main program :{savedValue}");
+                                literal.setValue(ExpressionUtils.ConvertToTypeOf(savedValue, literal.Evaluate(null)));
+                            }
+                            else
+                            {
+                                Console.WriteLine($"console mode:\n skipping question: {question}\n variable: {varname} is set to its default value :{literal.Evaluate(null)!.ToString()}");
+                            }   
+                        }
+                        return;
+                    }
                     KPatcherConfigForm configform=KPatcherConfigForm.Instance;
                     configform.AddOption(literal,question);
                 }
             },
+            {"Persist", node=>
+                {
+                    List<Expression<object>> args = node.global!.GetArgs();
+                    bool update = Patcher.Instance.IsUpdate;
+                    foreach(var arg in args)
+                    {
+                        string? varname = Patcher.Instance.definitions.Where(d => d.Value == arg).Select(d => d.Key).FirstOrDefault();
+                        
+                        if (update)
+                        {
+                            string? savedValue = Patcher.Instance.getMetaConfigValue(varname ?? "");
+                            if (savedValue != null)
+                            {
+                                Patcher.Instance.SetDefinition(varname!,new Literal<object>( ExpressionUtils.ConvertToTypeOf(savedValue, arg.Evaluate(null))));
+                            }
+                            else
+                            {
+                                UiService.ShowMessage($"Warning: variable {varname} has no saved value in the main program, please fresh patch it first");
+                            }
+                        }
+                        else
+                        {
+                            string value=arg.Evaluate(null)!.ToString()!;
+                            Patcher.Instance.setMetaConfigValue(varname!,value);
+                        }
+                    }
+                }
+            },
             { "ShowConfig",node =>
                 {
+                    if (CoreUtils.GetToggle("headless"))
+                    {
+                        return;
+                    }
                     KPatcherConfigForm configform=KPatcherConfigForm.Instance;
                     configform.Show();
-                    
+
                 }
             },
             { "If",node=>
@@ -2004,3 +2067,4 @@ namespace KenshiPatcher.ExpressionReader
     
 
   
+
