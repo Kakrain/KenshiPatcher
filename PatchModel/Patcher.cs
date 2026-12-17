@@ -178,11 +178,10 @@ namespace KenshiPatcher.PatchModel
         }
         private void SaveFreshResult(string path)
         {
-            //new MetaWriter().WriteMetaFile(Path.ChangeExtension(path, ".meta"), MetaFile.getMetaFileUntil(modname));
-
             savePatchedMod(path);
             ReverseEngineerRepository.Instance.ReloadMod(path);
             new MetaWriter().WriteMetaFile(Path.ChangeExtension(path, ".meta"), currentMeta);
+            MetaInfo.LoadMetaInfo(path);
         }
         private void SaveUpdateResult(string path,string metapath,MetaFile currentMFile)
         {
@@ -204,6 +203,7 @@ namespace KenshiPatcher.PatchModel
             new MetaWriter().WriteMetaFile(metapath, mergedMeta);
 
             ReverseEngineerRepository.Instance.ReloadMod(path);
+            MetaInfo.LoadMetaInfo(path);
         }
         private bool PrepareUpdate(string metapath, MetaFile currentMFile)
         {
@@ -371,7 +371,8 @@ namespace KenshiPatcher.PatchModel
             List<ReverseEngineer> mods = ParseModSelector(modSelector, this.modname);
             if (modsToPatch!= null && RestrictToPatchMods)
             {
-                mods = mods.Where(r => modsToPatch!.Contains(r.modname)).ToList();
+                mods = mods.Where(r => modsToPatch!.Contains(r.modname) && r.modname != modname).ToList();
+                //mods = mods.Where(r => modsToPatch!.Contains(r.modname)).ToList();
             }
             var predicate = BuildRecordPredicate(condition);
             var collected = CollectRecords(mods, recordType);

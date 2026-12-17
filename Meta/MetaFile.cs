@@ -83,10 +83,10 @@ namespace KenshiPatcher.Meta
                     continue;
                 }
                 // Existing mod changed
-                if (newInfo.size != oldInfo.size || newInfo.lastModified != oldInfo.lastModified)
+                /*if (newInfo.size != oldInfo.size || newInfo.lastModified != oldInfo.lastModified)
                 {
                     result.Add(newInfo.name);
-                }
+                }*/
             }
             result.Add(newMFile.metas[^1].name);
             CoreUtils.Print("METAFILE LIST: " + string.Join(",", result)+ "last new: "+newMFile.metas.Last().name);

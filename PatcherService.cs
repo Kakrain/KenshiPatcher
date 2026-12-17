@@ -71,7 +71,8 @@ namespace KenshiPatcher
 
         public async Task<int> Patch(List<ModItem> allmods, bool isUpdate)
         {
-            var mods = allmods.Where(m => File.Exists(m.getPatchPath())).ToList();
+            var mods = allmods.Where(m => File.Exists(m.getPatchPath())).ToList(); 
+            //var mods = allmods.Where(m => File.Exists(m.getPatchPath())).OrderBy(m => ModRepository.Instance.GetLoadOrder(m)).ToList();
             if (mods.Count == 0)
             {
                 UiService.ShowMessage("No mod available for patching selected", "Error", MessageBoxIcon.Error);
@@ -92,6 +93,7 @@ namespace KenshiPatcher
                 sw.Stop();
                 sb.AppendJoin(", ", mods.ConvertAll(m => m.Name));
                 UiService.ShowMessage($"{sb} patched in {sw.Elapsed:mm\\:ss\\.fff}");
+                return 0;   
             }
             else
             {
@@ -101,7 +103,7 @@ namespace KenshiPatcher
                     "Patch Errors",
                     MessageBoxIcon.Warning);
             }
-            return 0;
+            return 1;
         }
 
         public void ResetPatch(List<ModItem> allmods)
@@ -143,6 +145,7 @@ namespace KenshiPatcher
                 if (File.Exists(metapath))
                     File.Delete(metapath);
             }
+
 
         }
     }

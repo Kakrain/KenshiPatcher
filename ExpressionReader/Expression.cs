@@ -1061,7 +1061,7 @@ namespace KenshiPatcher.ExpressionReader
                     {
                         string category = args.Count > 0 ? ExpressionUtils.ExpectString(args[0], r,locals) : "lines";
                         int maxVisits = args.Count > 1 ? ExpressionUtils.ExpectInt(args[1], r,locals) : 50000;
-                        bool getEarly = args.Count > 4 ? ExpressionUtils.ExpectBool(args[2], r,locals) : true;
+                        bool getEarly = args.Count > 2 ? ExpressionUtils.ExpectBool(args[2], r,locals) : true;
 
                         var visitedIds = new HashSet<string>(StringComparer.Ordinal);
                         int visitCount = 0;
